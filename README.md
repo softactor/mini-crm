@@ -2,9 +2,9 @@
 
 Senior full-stack technical assignment: client and trading account management.
 
-## Setup (backend)
+## Setup (backend and frontend)
 
-Requirements: PHP 8.4, Composer, MySQL 8.x, Node.js/npm and Git. Laravel 13 backend; Vue 3 and Tailwind frontend are upcoming phases.
+Requirements: PHP 8.4, Composer, MySQL 8.x, Node.js/npm and Git. Laravel 13 backend with integrated Vue 3 SPA and Tailwind CSS 4. Verified local Node.js 24.12.0 and npm 11.6.2.
 
 ```bash
 composer install
@@ -15,10 +15,12 @@ Copy `.env.example` to `.env`, configure local MySQL credentials and create a de
 ```bash
 php artisan key:generate
 php artisan migrate --seed
+npm ci
+npm run build
 php artisan serve
 ```
 
-Alternatively use Laravel Herd. Seed only a fresh development database. Never commit credentials.
+Alternatively use Laravel Herd (http://mini-crm.test). Open the Laravel application URL, not the Vite port. For development, run `npm run dev` in a separate terminal instead of relying on compiled assets. Stop Vite before testing production mode; `public/hot` must be absent and `public/build/manifest.json` present. Seed only a fresh development database. Never commit credentials. The npm lockfile is tracked; dependencies and generated build assets are ignored.
 
 ## API examples
 
@@ -555,4 +557,30 @@ Final verification:
 
 ## Remaining work
 
-Vue/Tailwind frontend, final build and submission review. Optional payment integration is subject to remaining time. The SQL rewrite was evaluated but did not demonstrate a latency improvement; no speedup is claimed.
+Client table, pagination, currency filter, debounced search, loading/empty/error states, phone edit modal with optimistic update and rollback, final build and submission review. Optional payment integration is subject to remaining time. The SQL rewrite was evaluated but did not demonstrate a latency improvement; no speedup is claimed.
+
+## Frontend Foundation (Step 09)
+
+The approved architecture is an integrated Laravel + Vue SPA in one repository. Blade only mounts Vue; the frontend consumes the existing REST API through a same-origin Axios instance. No Inertia, Vue Router or Pinia is required for this single-page scope.
+
+| File | Responsibility |
+|---|---|
+| resources/views/app.blade.php | HTML shell and Vite assets |
+| routes/web.php | Named home route serving the shell |
+| resources/js/app.js | Vue initialization and existing bootstrap import |
+| resources/js/App.vue | Minimal Composition API application shell |
+| resources/js/services/api.js | Shared Axios instance, /api base, JSON headers, 10-second timeout |
+| resources/css/app.css | Tailwind 4 and Vue source scanning |
+| vite.config.js | Laravel, Vue and Tailwind plugins |
+
+Components, composables and constants directories are reserved for subsequent implementation; empty directories are not tracked by Git. Client listing and editing UI are not yet implemented.
+
+### Verified environment and build
+
+- Node.js 24.12.0; npm 11.6.2; Laravel 13.49.0; Vue 3.5.48; Vite 7.3.8; Vue plugin 6.1.2; Tailwind CSS and its Vite plugin 4.3.5; Axios 1.23.0; Laravel Vite plugin 2.1.0; concurrently 9.2.5.
+- npm installation reported zero vulnerabilities. Initial installation in the parent Herd directory was repeated in the correct project; parent-directory cleanup was deferred pending inspection.
+- Vite development server ready in 593 ms; application availability confirmed by developer. API smoke test returned 20 clients, total 3,050, 153 pages, current page 1.
+- Production build: 68 modules, 639 ms; manifest 0.33 kB (gzip 0.17), CSS 38.09 kB (gzip 9.29), JS 130.10 kB (gzip 49.37). Both entry points present; public/hot absent.
+- Regression: 25 tests passed, 90 assertions, 3.90 seconds, including root HTTP response and query count regression. Final Pint: 46 files passed; dirty check: 1 file passed. JavaScript syntax checks passed for Vite config, app.js and api.js.
+- Unstaged tracked diff whitespace check passed; staged check pending. Ignore checks confirmed .env, .env.testing, AGENTS.md, PROGRESS.md, node_modules/ and public/build/.
+- Production browser rendering, Console and Network inspection not supplied; actual Axios request from Vue deferred to Step 10. Post-format test rerun not supplied. Actual phase duration not supplied. Commit and push pending.
