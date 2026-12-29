@@ -1,63 +1,31 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Mini CRM
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Senior full-stack technical assignment: client and trading account management.
 
-## About Laravel
+## Setup (backend)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Requirements: PHP 8.4, Composer, MySQL 8.x, Node.js/npm and Git. Laravel 13 backend; Vue 3 and Tailwind frontend are upcoming phases.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Copy `.env.example` to `.env`, configure local MySQL credentials and create a dedicated empty `mini_crm` database. Then run:
 
-## Contributing
+```bash
+php artisan key:generate
+php artisan migrate --seed
+php artisan serve
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Alternatively use Laravel Herd. Seed only a fresh development database. Never commit credentials.
 
-## Code of Conduct
+## API examples
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+- `GET /api/clients?page=1&currency=USD&search=John&sort=desc`
+- `PATCH /api/clients/1` with JSON `{"phone":"+8801712345678"}`
 
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
-
-
+Send `Accept: application/json` and, for PATCH, `Content-Type: application/json`.
 
 ## Client Listing API — Design Decisions
 
@@ -83,7 +51,7 @@ These aggregates may use correlated SQL subqueries.
 Application-level N+1 prevention does not automatically
 guarantee an optimal database execution plan.
 
-The separate SQL optimization exercise will compare
+The separate SQL optimization exercise below compares
 execution plans and measured performance.
 
 ### Filtering and Sorting
@@ -306,4 +274,285 @@ Tests use reusable factories and RefreshDatabase.
 MySQL is used instead of SQLite to maintain compatibility
 with the application's database behavior and SQL queries.
 
-Actual test results should be recorded after execution.
+The Step 08 regression run verified 25 passing tests (23 CRM tests and two example tests), 90 assertions, in 3.65 seconds.
+
+
+
+
+
+## SQL Query Optimization and Performance Benchmark
+
+### Objective
+
+Evaluate the performance of the original correlated-subquery
+approach against a page-first CTE and JOIN-based aggregation
+approach while preserving result correctness.
+
+### Benchmark Environment
+
+| Parameter | Value |
+|---|---|
+| Database engine | MySQL 8.0.45 |
+| PHP version | 8.4.19 |
+| Environment | Windows 11 / Laravel Herd |
+| Database | mini_crm |
+| Total clients | 3,050 |
+| Total accounts | 12,163 |
+| Eligible clients | 1,505 |
+| Clients without accounts | 1 |
+| Page size | 20 |
+| Date filter | 2026-01-01 |
+
+The dataset exceeds the assignment's minimum requirement
+of 10,000 account records.
+
+### SQL Files
+
+- `database/sql/original_client_summary.sql`
+- `database/sql/optimized_client_summary.sql`
+
+The original assignment query is preserved unchanged.
+
+The alternative query uses a Common Table Expression (CTE)
+to select the requested page before joining and aggregating
+account records.
+
+### Original Query Analysis
+
+The original query uses two correlated subqueries:
+
+- COUNT(*) to calculate the number of accounts.
+- SUM(balance) to calculate the total account balance.
+
+EXPLAIN results:
+
+| Select type | Table | Access type | Index | Estimated rows |
+|---|---|---|---|---:|
+| PRIMARY | clients | range | idx_clients_created_at_id | 1505 |
+| DEPENDENT SUBQUERY | accounts | ref | idx_accounts_client_currency | 3 |
+| DEPENDENT SUBQUERY | accounts | ref | idx_accounts_client_currency | 3 |
+
+The clients table uses a backward index range scan.
+
+The COUNT subquery uses a covering index lookup.
+The SUM subquery requires access to the balance column,
+which is not included in the existing composite index.
+
+EXPLAIN ANALYZE observations:
+
+- Client rows returned: 20
+- Client index range scan loops: 1
+- COUNT subquery loops: 20
+- SUM subquery loops: 20
+- Total account index lookup loops: 40
+- Average account rows per lookup: 3.6
+- COUNT aggregate completion time: 0.0201 ms per loop
+- SUM aggregate completion time: 0.0353 ms per loop
+- Root iterator completion time: 0.981 ms
+
+### Alternative Query Design
+
+The alternative query:
+
+1. Selects the requested client page using a CTE.
+2. Joins accounts using LEFT JOIN.
+3. Calculates COUNT and SUM in one aggregation.
+4. Preserves clients without accounts.
+5. Uses COUNT(a.id) to avoid counting unmatched rows.
+6. Uses COALESCE to return zero for missing balances.
+7. Uses deterministic ordering by created_at and id.
+
+### Alternative Query EXPLAIN
+
+| Select type | Table | Access type | Index | Estimated rows |
+|---|---|---|---|---:|
+| PRIMARY | derived2 | ALL | None | 20 |
+| PRIMARY | accounts | ref | idx_accounts_client_currency | 3 |
+| DERIVED | clients | range | idx_clients_created_at_id | 1505 |
+
+The derived-table scan is limited to the materialized
+client page rather than the entire clients table.
+
+The alternative query introduces temporary-table aggregation
+and filesort.
+
+EXPLAIN ANALYZE observations:
+
+- Materialized client rows: 20
+- Account index lookup loops: 20
+- Average account rows per lookup: 3.6
+- Nested-loop LEFT JOIN output: 73 rows
+- Aggregated client rows: 20
+- Dependent subqueries: 0
+- CTE materialization completion time: 1.48 ms
+- Nested-loop join completion time: 2.13 ms
+- Temporary-table aggregation completion time: 2.61 ms
+- Root sorting iterator completion time: 2.67 ms
+
+### Result Equivalence Verification
+
+Both queries were compared using deterministic ordering:
+
+ORDER BY created_at DESC, id DESC
+
+| Verification | Result |
+|---|---:|
+| Original rows | 20 |
+| Alternative rows | 20 |
+| Mismatched rows | 0 |
+| Unexpected rows | 0 |
+
+The tested page returned identical client IDs, names,
+emails, account counts and total balances.
+
+This verification applies to the tested dataset and page.
+
+### Index Strategy
+
+Existing indexes:
+
+Clients:
+
+- PRIMARY (id)
+- UNIQUE (email)
+- idx_clients_created_at_id (created_at, id)
+
+Accounts:
+
+- PRIMARY (id)
+- UNIQUE (account_number)
+- idx_accounts_client_currency (client_id, currency)
+
+The clients composite index supports date filtering
+and deterministic ordering.
+
+The accounts composite index supports client-based
+account lookups and client/currency filtering through
+the leftmost-prefix rule.
+
+A separate client_id index is unnecessary because
+the existing composite index already supports this lookup.
+
+A potential covering index on (client_id, balance)
+was considered but not introduced because its benefit
+has not been measured against additional storage and
+write-maintenance costs.
+
+No additional indexes were introduced.
+
+### Benchmark Methodology
+
+- Three warm-up executions per query.
+- Twenty measured executions per query.
+- Alternating execution order.
+- Same database and dataset.
+- Same deterministic ordering.
+- PHP hrtime(true) used for timing.
+- Median latency used as the primary comparison metric.
+
+The original SQL file was preserved unchanged.
+The deterministic id tie-breaker was added to the
+original query in memory during benchmarking.
+
+### Actual Benchmark Results
+
+| Metric | Original | Alternative |
+|---|---:|---:|
+| Executions | 20 | 20 |
+| Minimum latency | 0.5093 ms | 0.6654 ms |
+| Maximum latency | 1.1630 ms | 1.4658 ms |
+| Average latency | 0.6239 ms | 0.8535 ms |
+| Median latency | 0.6005 ms | 0.7395 ms |
+| Account index lookup loops | 40 | 20 |
+| Dependent subqueries | 2 | 0 |
+
+Median improvement calculation:
+
+(0.6005 - 0.7395) / 0.6005 * 100 = -23.15%
+
+The alternative query reduced account index lookup
+loops by 50%, but its measured median latency increased
+by 23.15%.
+
+### Engineering Conclusion
+
+The page-first aggregation approach successfully
+eliminated dependent subqueries and reduced repeated
+account index lookups while preserving the tested results.
+
+However, the measured benchmark did not demonstrate
+a latency improvement.
+
+CTE materialization, temporary-table aggregation and
+sorting are potential contributors to the additional cost.
+
+Therefore, the existing indexed Eloquent aggregate
+query is retained for the current application workload.
+
+The alternative SQL is preserved as a documented
+optimization experiment rather than deployed as a
+performance improvement.
+
+### Benchmark Limitations
+
+The benchmark measures Laravel/PHP database query
+execution and result-fetch latency, not exclusively
+MySQL server execution time.
+
+Results are specific to the local environment,
+current dataset, tested page and cache conditions.
+
+EXPLAIN ANALYZE root iterator timings are not directly
+equivalent to complete end-to-end query latency,
+particularly when projection subqueries are involved.
+
+The original and alternative EXPLAIN plans were
+captured as written. Repeated benchmarking used
+matching deterministic ordering.
+
+Further testing with larger datasets, different page
+sizes, different account distributions and additional
+covering indexes may produce different results.
+
+### Regression Testing
+
+Command:
+
+    php artisan test
+
+Actual results:
+
+| Test suite | Passed |
+|---|---:|
+| AccountPhoneSyncTest | 8 |
+| ClientIndexTest | 7 |
+| ClientUpdateTest | 8 |
+| Unit ExampleTest | 1 |
+| Feature ExampleTest | 1 |
+| Total | 25 |
+
+- Tests passed: 25
+- Assertions: 90
+- Failures: 0
+- Duration: 3.65 seconds
+
+### Code Quality Verification
+
+Command:
+
+    php vendor/bin/pint --test
+
+Initial verification identified one line-ending issue
+in bootstrap/app.php.
+
+The affected file was formatted using Laravel Pint.
+
+Final verification:
+
+- Files checked: 46
+- Remaining style issues: 0
+- Result: PASS
+
+## Remaining work
+
+Vue/Tailwind frontend, final build and submission review. Optional payment integration is subject to remaining time. The SQL rewrite was evaluated but did not demonstrate a latency improvement; no speedup is claimed.
