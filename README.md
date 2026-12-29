@@ -225,3 +225,85 @@ maintainability over a single set-based update.
 The command processes clients with both populated and
 missing phones. Its processed and skipped counters refer
 to these candidate clients, not every client in the database.
+
+
+
+## Automated Testing
+
+The project uses PHPUnit feature tests with an isolated
+MySQL testing database.
+
+### Testing Database Setup
+
+Create a dedicated database:
+
+    CREATE DATABASE mini_crm_testing
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
+Copy .env to .env.testing and configure the testing
+database credentials.
+
+Set:
+
+    APP_ENV=testing
+    DB_CONNECTION=mysql
+    DB_DATABASE=mini_crm_testing
+
+The phpunit.xml configuration explicitly selects the
+testing database.
+
+A fail-fast guard in the base TestCase prevents tests
+from running against an unexpected database.
+
+### Run Tests
+
+    php artisan config:clear
+    php artisan test
+
+Run individual test classes:
+
+    php artisan test --filter=AccountPhoneSyncTest
+    php artisan test --filter=ClientIndexTest
+    php artisan test --filter=ClientUpdateTest
+
+### Test Coverage
+
+AccountPhoneSyncTest:
+
+- Single distinct populated phone
+- Conflicting phone numbers
+- All-empty phone numbers
+- Identical populated phones
+- Idempotency
+- Client phone exclusion
+- Clients without accounts
+- Artisan command integration
+
+ClientIndexTest:
+
+- Pagination
+- Account aggregates
+- Currency filtering
+- Name and email search
+- Sorting
+- Query parameter validation
+- N+1 query prevention
+
+ClientUpdateTest:
+
+- Partial updates
+- Name and email updates
+- Nullable phone
+- Field validation errors
+- Duplicate email validation
+- Existing email acceptance
+- Missing client handling
+- Resource consistency and data integrity
+
+Tests use reusable factories and RefreshDatabase.
+
+MySQL is used instead of SQLite to maintain compatibility
+with the application's database behavior and SQL queries.
+
+Actual test results should be recorded after execution.
