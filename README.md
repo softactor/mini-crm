@@ -2,15 +2,36 @@
 
 Senior full-stack technical assignment: client and trading account management.
 
-## Setup (backend and frontend)
+## Quick start
 
-Requirements: PHP 8.4, Composer, MySQL 8.x, Node.js/npm and Git. Laravel 13 backend with integrated Vue 3 SPA and Tailwind CSS 4. Verified local Node.js 24.12.0 and npm 11.6.2.
+Requirements: PHP 8.4 with PDO MySQL and required Laravel extensions, Composer 2, MySQL 8.x, Git, and Node.js/npm. Tested with PHP 8.4.19, Composer 2.9.5, MySQL 8.0.45, Node.js 24.12.0 and npm 11.6.2. Use the tested versions for reproducibility. Both dependency lockfiles are tracked.
 
 ```bash
+git clone https://github.com/softactor/mini-crm.git
+cd mini-crm
 composer install
 ```
 
-Copy `.env.example` to `.env`, configure local MySQL credentials and create a dedicated empty `mini_crm` database. Then run:
+Copy `.env.example` to `.env` (`cp .env.example .env` on Linux/macOS or `Copy-Item .env.example .env` in PowerShell). Create a dedicated empty MySQL database:
+
+```sql
+CREATE DATABASE mini_crm CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Replace the default SQLite configuration in `.env` with the following local settings, using your own MySQL credentials:
+
+```dotenv
+APP_NAME="Mini CRM"
+APP_ENV=local
+APP_DEBUG=true
+APP_URL=http://127.0.0.1:8000
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=mini_crm
+DB_USERNAME=your_mysql_username
+DB_PASSWORD=your_mysql_password
+```
 
 ```bash
 php artisan key:generate
@@ -20,7 +41,9 @@ npm run build
 php artisan serve
 ```
 
-Alternatively use Laravel Herd (http://mini-crm.test). Open the Laravel application URL, not the Vite port. For development, run `npm run dev` in a separate terminal instead of relying on compiled assets. Stop Vite before testing production mode; `public/hot` must be absent and `public/build/manifest.json` present. Seed only a fresh development database. Never commit credentials. The npm lockfile is tracked; dependencies and generated build assets are ignored.
+Open http://127.0.0.1:8000 (or http://mini-crm.test with Laravel Herd). The seed creates 3,050 clients and approximately 12,101–12,239 accounts; exact account counts vary. The seed is not idempotent: use only a fresh dedicated database. Do not run `migrate:fresh` or `db:wipe` on existing data. Never commit actual credentials.
+
+For development, run `npm run dev` in a second terminal and open the Laravel URL, not the Vite port. For compiled assets, stop Vite, ensure `public/hot` is absent and run `npm run build`. The manifest must exist at `public/build/manifest.json`. Dependencies and generated build assets are ignored. This setup was reviewed against the source and existing working environment; a separate fresh-clone installation was not executed.
 
 ## API examples
 
@@ -271,7 +294,7 @@ ClientUpdateTest:
 - Missing client handling
 - Resource consistency and data integrity
 
-Tests use reusable factories and RefreshDatabase.
+Tests use reusable factories and RefreshDatabase. This trait can reset the testing schema: never point the testing configuration at a database containing valuable data. Verify the testing database identity before running tests.
 
 MySQL is used instead of SQLite to maintain compatibility
 with the application's database behavior and SQL queries.
@@ -555,9 +578,9 @@ Final verification:
 - Remaining style issues: 0
 - Result: PASS
 
-## Remaining work
+## Submission status
 
-Phone edit modal, optimistic update, rollback and frontend PATCH validation are implemented and manually verified. Final syntax/formatting evidence, staged review, Git finalization and submission review remain. Optional payment integration is subject to remaining time. The SQL rewrite was evaluated but did not demonstrate a latency improvement; no speedup is claimed.
+Core backend and frontend functionality is implemented and pushed in the implementation commits through `eebe85a`. Optional payment integration is omitted to respect the assignment timebox. The SQL alternative reduced repeated account lookups but did not improve measured latency. The required phone scenarios are covered by database-backed PHPUnit feature tests, rather than isolated unit tests. No production authentication or authorization is implemented; use synthetic data in a local environment only.
 
 ## Frontend Foundation (Step 09)
 
@@ -583,7 +606,7 @@ Components, composables and constants directories now contain the Step 10 listin
 - Production build: 68 modules, 639 ms; manifest 0.33 kB (gzip 0.17), CSS 38.09 kB (gzip 9.29), JS 130.10 kB (gzip 49.37). Both entry points present; public/hot absent.
 - Regression: 25 tests passed, 90 assertions, 3.90 seconds, including root HTTP response and query count regression. Final Pint: 46 files passed; dirty check: 1 file passed. JavaScript syntax checks passed for Vite config, app.js and api.js.
 - Unstaged tracked diff whitespace check passed; staged check pending. Ignore checks confirmed .env, .env.testing, AGENTS.md, PROGRESS.md, node_modules/ and public/build/.
-- Production browser rendering, Console and Network inspection not supplied; actual Axios request from Vue deferred to Step 10. Post-format test rerun not supplied. Actual phase duration not supplied. Step 09 commit 24b4176 verified on master and origin/master.
+- Production browser rendering and Axios integration were subsequently checked in Steps 10 and 11. Post-format test rerun not supplied. Actual phase duration not supplied. Step 09 commit 24b4176 verified on master and origin/master.
 
 ## Client Listing Frontend (Step 10)
 
@@ -595,7 +618,7 @@ The Vue SPA consumes the existing GET /api/clients endpoint. It displays ID, nam
 - constants/client.js defines endpoint, defaults, messages, 300 ms debounce and five seeded currency options (USD, EUR, GBP, AUD, CAD). Currency options are static for this assignment; dynamic discovery is a future improvement.
 - useDebounce.js cancels pending timers on scope disposal. useClients.js uses AbortController and a request ID to reject stale results, cancels pending search on immediate filter changes, resets page to 1 on filter changes, and preserves filters on retry.
 - Use server pagination metadata; hide stale table during loading and disable existing pagination controls. Keep filters usable. Empty, error and success states are mutually exclusive. Format balances as strings with four decimal places and dates in UTC; display mixed-currency caveat.
-- No backend or dependency changes. Phone edit modal, PATCH frontend integration, optimistic update, rollback and field errors remain Step 11 scope.
+- No backend or dependency changes. Phone editing was subsequently implemented in Step 11.
 
 ### Verification
 
@@ -641,11 +664,21 @@ Developer-reported manual checks, not automated frontend tests. Pagination prote
 
 - Vite 7.3.8: 79 modules, 800 ms; manifest 0.33 kB (gzip 0.17), CSS app-DnrJhehY.css 45.95 kB (gzip 10.52), JS app-BlgugwJ6.js 155.22 kB (gzip 57.24). Both manifest entries present; public/hot absent before build. Production browser checks passed by developer report.
 - PHPUnit: 25 passed, 90 assertions, 3.31 seconds. Pint: 46 files passed.
-- ClientPhoneModal.vue, ClientTable.vue and ClientList.vue SFC compilation passed during implementation. Changed JS files passed incremental syntax checks; final all-JS syntax output and formatting script output not supplied.
-- Tracked git diff --check returned no output. Five tracked files: 412 insertions, 31 deletions; two new files untracked. Staged review including new files pending.
+- ClientPhoneModal.vue, ClientTable.vue and ClientList.vue SFC compilation passed during implementation. Final syntax checks passed for all eight JS files; seven changed frontend files passed BOM-free, LF and final-newline checks.
+- Tracked git diff --check returned no output. The implementation and README were subsequently committed; the latest implementation commit passed git show --check.
 - Ignore checks verified .env, .env.testing, AGENTS.md, PROGRESS.md, node_modules/, public/build/ and public/hot.
-- Actual phase duration not supplied; Step 11 commit/push pending.
+- Actual phase duration not supplied. Step 11 committed and pushed as eebe85a.
 
 ### Limitations
 
 Single-browser request guards do not prevent cross-tab or multi-user lost updates. No version column, database optimistic locking, automated frontend suite or new JS lint tooling was added. Manual checks do not prove all concurrency scenarios. The raw mixed-currency aggregate limitation and earlier SQL benchmark result remain unchanged. Optional payment integration remains unimplemented.
+
+## Final review and outstanding limitations
+
+- Implementation commit `eebe85a` was verified clean and synchronized with origin/master before final documentation changes.
+- Latest recorded regression: 25 tests, 90 assertions, 3.31 seconds; Pint 46 files passed. Frontend manual checks: 52 + 118 = 170 developer-reported passes, not an automated browser suite. Latest recorded production build: 79 modules, 800 ms.
+- Final database identity and counts verified: mini_crm, MySQL 8.0.45, 3,050 clients, 12,163 accounts, one client without accounts. Testing runtime verified as mini_crm_testing, mysql, testing, array cache/session and sync queue.
+- Composer installed platform requirements passed; both lockfiles and configuration templates are tracked. The inspected .env.example and phpunit.xml contain no apparent actual credentials. The default SQLite template is retained; follow the MySQL setup above.
+- Final dependency advisory audits, historical sensitive-file checks, independent fresh-clone execution, final regression rerun and external repository accessibility verification were not completed within the finalization time available. Earlier results are not a substitute for these checks.
+- Phone synchronization compares stored strings; SQL collation and PHP strict comparison can differ for whitespace-only values. Concurrent email uniqueness races and cross-user lost updates are not fully handled. No production access control, comprehensive secret scan or penetration test is claimed.
+- Optional payment integration is not implemented. Actual focused development duration was not recorded in the supplied evidence.
