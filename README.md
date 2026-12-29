@@ -147,3 +147,81 @@ because the operation is a simple single-model update.
 Authentication and authorization policies are outside
 the assignment scope and would be required before
 production deployment.
+
+
+
+## Account Phone Synchronization
+
+Synchronize missing account phone numbers:
+
+    php artisan clients:sync-account-phones
+
+Synchronize a specific client:
+
+    php artisan clients:sync-account-phones --client=1
+
+### Business Rules
+
+- A missing phone is NULL or an empty string.
+- If exactly one distinct populated account phone exists,
+  fill all missing account phones for that client.
+- Never overwrite populated phone numbers.
+- If multiple distinct populated phones exist, skip the client.
+- If all phones are missing, make no changes.
+- Client-level phone numbers are not used as the source.
+
+### Architecture
+
+The Artisan command delegates business logic to
+AccountPhoneSyncService.
+
+The service can be reused by other application workflows
+without depending on the command.
+
+### Data Integrity
+
+Each client is processed in a separate database transaction.
+
+Existing account rows are locked using lockForUpdate()
+before evaluating phone synchronization rules.
+
+Only accounts with missing phone numbers are updated.
+
+Transaction retry attempts help handle concurrency-related
+deadlocks.
+
+Concurrent account creation would require coordinated
+locking across account-writing workflows in production.
+
+### Performance
+
+Candidate clients are filtered before processing.
+
+Clients are processed using chunkById() to limit memory usage.
+
+Only account IDs and phone numbers are retrieved.
+
+Missing phones are updated using a conditional bulk update
+rather than individual model updates.
+
+The service uses existing client_id-based index access.
+
+### Idempotency
+
+Repeated execution does not overwrite populated phones.
+Without intervening data changes, a second execution
+updates zero accounts.
+
+### Limitations
+
+Phone numbers are compared as stored strings.
+International phone normalization is outside the scope.
+
+Bulk updates bypass individual Eloquent model events.
+
+Per-client transactions prioritize correctness and
+maintainability over a single set-based update.
+
+The command processes clients with both populated and
+missing phones. Its processed and skipped counters refer
+to these candidate clients, not every client in the database.
