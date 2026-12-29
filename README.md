@@ -557,7 +557,7 @@ Final verification:
 
 ## Remaining work
 
-Client table, pagination, currency filter, debounced search, loading/empty/error states, phone edit modal with optimistic update and rollback, final build and submission review. Optional payment integration is subject to remaining time. The SQL rewrite was evaluated but did not demonstrate a latency improvement; no speedup is claimed.
+Phone edit modal with optimistic update and rollback, frontend PATCH validation handling, final build and submission review. Optional payment integration is subject to remaining time. The SQL rewrite was evaluated but did not demonstrate a latency improvement; no speedup is claimed.
 
 ## Frontend Foundation (Step 09)
 
@@ -573,7 +573,7 @@ The approved architecture is an integrated Laravel + Vue SPA in one repository. 
 | resources/css/app.css | Tailwind 4 and Vue source scanning |
 | vite.config.js | Laravel, Vue and Tailwind plugins |
 
-Components, composables and constants directories are reserved for subsequent implementation; empty directories are not tracked by Git. Client listing and editing UI are not yet implemented.
+Components, composables and constants directories now contain the Step 10 listing implementation described below. Phone editing remains pending.
 
 ### Verified environment and build
 
@@ -583,4 +583,29 @@ Components, composables and constants directories are reserved for subsequent im
 - Production build: 68 modules, 639 ms; manifest 0.33 kB (gzip 0.17), CSS 38.09 kB (gzip 9.29), JS 130.10 kB (gzip 49.37). Both entry points present; public/hot absent.
 - Regression: 25 tests passed, 90 assertions, 3.90 seconds, including root HTTP response and query count regression. Final Pint: 46 files passed; dirty check: 1 file passed. JavaScript syntax checks passed for Vite config, app.js and api.js.
 - Unstaged tracked diff whitespace check passed; staged check pending. Ignore checks confirmed .env, .env.testing, AGENTS.md, PROGRESS.md, node_modules/ and public/build/.
-- Production browser rendering, Console and Network inspection not supplied; actual Axios request from Vue deferred to Step 10. Post-format test rerun not supplied. Actual phase duration not supplied. Commit and push pending.
+- Production browser rendering, Console and Network inspection not supplied; actual Axios request from Vue deferred to Step 10. Post-format test rerun not supplied. Actual phase duration not supplied. Step 09 commit 24b4176 verified on master and origin/master.
+
+## Client Listing Frontend (Step 10)
+
+The Vue SPA consumes the existing GET /api/clients endpoint. It displays ID, name, email, phone, account count, total balance and UTC creation date. Pagination is server-side (20 records per page). Search matches name/email; currency and date sorting can be combined.
+
+### Architecture and behavior
+
+- ClientList.vue orchestrates ClientFilters.vue, ClientTable.vue and common/Pagination.vue; App.vue mounts the container. Components emit events; useClients.js owns listing state and clientService.js handles GET requests through api.js.
+- constants/client.js defines endpoint, defaults, messages, 300 ms debounce and five seeded currency options (USD, EUR, GBP, AUD, CAD). Currency options are static for this assignment; dynamic discovery is a future improvement.
+- useDebounce.js cancels pending timers on scope disposal. useClients.js uses AbortController and a request ID to reject stale results, cancels pending search on immediate filter changes, resets page to 1 on filter changes, and preserves filters on retry.
+- Use server pagination metadata; hide stale table during loading and disable existing pagination controls. Keep filters usable. Empty, error and success states are mutually exclusive. Format balances as strings with four decimal places and dates in UTC; display mixed-currency caveat.
+- No backend or dependency changes. Phone edit modal, PATCH frontend integration, optimistic update, rollback and field errors remain Step 11 scope.
+
+### Verification
+
+- Manual browser checks reported by developer: development smoke 10/10, functional 16/16, UI states 19/19 (loading completion passed on retest), production smoke 7/7; total 52/52. These are manual checks, not automated frontend tests.
+- Functional checks include pagination boundaries, name/email search, SQL cross-checks for currency and combined filters, sorting, page reset and zero-account display. Exact SQL result counts were not supplied.
+- Loading, empty, offline failure, retry preserving filters, 300 ms debounce, canceled pending requests, latest results and responsive layout verified by developer. Manual testing does not prove all race conditions.
+- Vite 7.3.8 production build: 77 modules, 844 ms; manifest 0.33 kB (gzip 0.17), CSS 43.62 kB (gzip 10.14), JS 143.29 kB (gzip 53.73). Manifest and both assets verified; public/hot absent. Production browser checks reported passed before the latest recorded rebuild.
+- PHPUnit: 25 passed, 90 assertions, 3.66 seconds. Pint: 46 files passed. Six JavaScript files passed node --check; four new Vue components passed SFC compilation. App.vue standalone SFC output not supplied; integrated build passed. UTF-8 em dash verified.
+- Tracked diff check reported only CRLF-to-LF warning; staged diff review is part of Git finalization. Ignore checks confirmed .env, .env.testing, AGENTS.md, PROGRESS.md, node_modules/, public/build/ and public/hot.
+
+### Limitations
+
+The frontend currently has no automated browser test suite. Currency options reflect the seeded dataset; a dynamic currency catalog is a possible extension. Mixed-currency totals are raw sums, not converted monetary values. Phone editing and optimistic rollback are not implemented in this phase.
