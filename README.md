@@ -106,3 +106,44 @@ When accounts contain different currencies, this value
 does not represent a converted monetary total.
 
 Exchange-rate conversion is outside the assignment scope.
+
+
+
+## Client Update API
+
+Endpoint: PATCH /api/clients/{id}
+
+Editable fields:
+
+- name
+- email
+- phone
+
+The endpoint supports partial updates. Omitted fields
+remain unchanged. The phone field may explicitly be
+set to null.
+
+Validation is handled by UpdateClientRequest.
+Email uniqueness validation excludes the current client.
+
+Implicit route model binding handles missing clients
+and returns HTTP 404.
+
+Invalid input returns HTTP 422 with field-level errors.
+
+Only validated attributes are passed to Eloquent,
+providing protection against unexpected field updates.
+
+The existing ClientQuery summary method and ClientResource
+are reused to maintain consistent client representations
+between GET and PATCH responses.
+
+Client phone updates do not modify account phone numbers.
+Account phone synchronization is a separate operation.
+
+A dedicated update service was intentionally omitted
+because the operation is a simple single-model update.
+
+Authentication and authorization policies are outside
+the assignment scope and would be required before
+production deployment.
