@@ -1,4 +1,5 @@
 import api from './api';
+
 import {
     CLIENT_ENDPOINT,
     DEFAULT_FILTERS,
@@ -33,4 +34,15 @@ export async function getClients({
     });
 
     return response.data;
+}
+
+export async function updateClientPhone(clientId, phone) {
+    const response = await api.patch(
+        `${CLIENT_ENDPOINT}/${clientId}`,
+        {
+            phone,
+        },
+    );
+
+    return response.data.data;
 }

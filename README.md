@@ -557,7 +557,7 @@ Final verification:
 
 ## Remaining work
 
-Phone edit modal with optimistic update and rollback, frontend PATCH validation handling, final build and submission review. Optional payment integration is subject to remaining time. The SQL rewrite was evaluated but did not demonstrate a latency improvement; no speedup is claimed.
+Phone edit modal, optimistic update, rollback and frontend PATCH validation are implemented and manually verified. Final syntax/formatting evidence, staged review, Git finalization and submission review remain. Optional payment integration is subject to remaining time. The SQL rewrite was evaluated but did not demonstrate a latency improvement; no speedup is claimed.
 
 ## Frontend Foundation (Step 09)
 
@@ -573,7 +573,7 @@ The approved architecture is an integrated Laravel + Vue SPA in one repository. 
 | resources/css/app.css | Tailwind 4 and Vue source scanning |
 | vite.config.js | Laravel, Vue and Tailwind plugins |
 
-Components, composables and constants directories now contain the Step 10 listing implementation described below. Phone editing remains pending.
+Components, composables and constants directories now contain the Step 10 listing implementation described below. Phone editing is implemented in Step 11 below.
 
 ### Verified environment and build
 
@@ -608,4 +608,44 @@ The Vue SPA consumes the existing GET /api/clients endpoint. It displays ID, nam
 
 ### Limitations
 
-The frontend currently has no automated browser test suite. Currency options reflect the seeded dataset; a dynamic currency catalog is a possible extension. Mixed-currency totals are raw sums, not converted monetary values. Phone editing and optimistic rollback are not implemented in this phase.
+The frontend currently has no automated browser test suite. Currency options reflect the seeded dataset; a dynamic currency catalog is a possible extension. Mixed-currency totals are raw sums, not converted monetary values. Phone editing and optimistic rollback were deferred to Step 11 and are now implemented as described below.
+
+## Phone Editing and Optimistic Update (Step 11)
+
+Search or filter clients, select Edit phone, enter a phone or clear the field, then Save changes. Unchanged values cannot be submitted. The table updates optimistically while the request is pending; success reconciles the server resource and failure restores the previous phone locally.
+
+### Architecture and behavior
+
+- `constants/client.js`: central phone length limit (32), HTTP status codes and feedback messages.
+- `services/clientService.js`: updateClientPhone sends PATCH /api/clients/{id} with only phone and returns response.data.data; no automatic mutation retry.
+- `composables/useClients.js`: single active mutation, optimistic row replacement, phone-only rollback, reconciliation with server resource, cancellation/invalidation of obsolete GET requests, and guards on filters, pagination and reload while saving.
+- `composables/useClientPhoneEdit.js`: modal state, trimmed input (blank becomes null), unchanged-value protection, Unicode code-point length validation, field and submission errors, success feedback and refresh-required state.
+- `components/clients/ClientPhoneModal.vue`: native dialog, keyboard focus management, accessible labels/errors, disabled controls while busy, and refresh recovery action.
+- `components/clients/ClientTable.vue`: edit action, pending row indicator and disabled conflicting edits.
+- `components/clients/ClientList.vue`: orchestration, success notification, persistent refresh-required banner, guarded listing controls and recovery refresh.
+
+HTTP 422 displays the server field error and keeps the modal open. HTTP 404 requires a successful list refresh before another edit. Network errors and HTTP 5xx are treated as uncertain outcomes: restore the local phone, require refresh and do not automatically retry PATCH. A local rollback does not undo a committed database write. Other failures display a generic error. Successful refresh reconciles the list and clears the restriction. Client phone editing does not synchronize account phones. No backend, migration or dependency changes were reported.
+
+### Verification
+
+| Manual verification category | Passed |
+|---|---:|
+| Integration smoke | 11/11 |
+| Successful update and clearing | 24/24 |
+| Validation and rollback | 37/37 |
+| Duplicate submission, race protection and accessibility | 32/32 |
+| Production browser | 14/14 |
+| Total | 118/118 |
+
+Developer-reported manual checks, not automated frontend tests. Pagination protection initially unverified, then passed all six targeted retest checks; these are not added to the total. Temporary interceptors tested actual HTTP 422 and 404 and were removed. Offline recovery, optimistic display, rollback, one PATCH per save, stale GET protection, keyboard focus restoration, persisted updates and nullable phone clearing were reported passed. Test data restored and network throttling reset.
+
+- Vite 7.3.8: 79 modules, 800 ms; manifest 0.33 kB (gzip 0.17), CSS app-DnrJhehY.css 45.95 kB (gzip 10.52), JS app-BlgugwJ6.js 155.22 kB (gzip 57.24). Both manifest entries present; public/hot absent before build. Production browser checks passed by developer report.
+- PHPUnit: 25 passed, 90 assertions, 3.31 seconds. Pint: 46 files passed.
+- ClientPhoneModal.vue, ClientTable.vue and ClientList.vue SFC compilation passed during implementation. Changed JS files passed incremental syntax checks; final all-JS syntax output and formatting script output not supplied.
+- Tracked git diff --check returned no output. Five tracked files: 412 insertions, 31 deletions; two new files untracked. Staged review including new files pending.
+- Ignore checks verified .env, .env.testing, AGENTS.md, PROGRESS.md, node_modules/, public/build/ and public/hot.
+- Actual phase duration not supplied; Step 11 commit/push pending.
+
+### Limitations
+
+Single-browser request guards do not prevent cross-tab or multi-user lost updates. No version column, database optimistic locking, automated frontend suite or new JS lint tooling was added. Manual checks do not prove all concurrency scenarios. The raw mixed-currency aggregate limitation and earlier SQL benchmark result remain unchanged. Optional payment integration remains unimplemented.

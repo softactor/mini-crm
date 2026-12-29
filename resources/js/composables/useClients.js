@@ -1,6 +1,10 @@
 import { ref, reactive, computed, onScopeDispose } from 'vue';
 
-import { getClients } from '../services/clientService';
+import {
+    getClients,
+    updateClientPhone,
+} from '../services/clientService';
+
 import { useDebounce } from './useDebounce';
 
 import {
@@ -17,6 +21,8 @@ export function useClients() {
     const loading = ref(false);
     const error = ref(null);
 
+    const updatingClientId = ref(null);
+
     const filters = reactive({
         ...DEFAULT_FILTERS,
     });
@@ -25,6 +31,10 @@ export function useClients() {
 
     let activeController = null;
     let requestId = 0;
+
+    const isUpdating = computed(() => {
+        return updatingClientId.value !== null;
+    });
 
     const isEmpty = computed(() => {
         return !loading.value
@@ -42,6 +52,10 @@ export function useClients() {
     }
 
     async function fetchClients() {
+        if (isUpdating.value) {
+            return;
+        }
+
         cancelActiveRequest();
 
         const currentRequestId = requestId;
@@ -101,6 +115,10 @@ export function useClients() {
     }
 
     function setSearch(value) {
+        if (isUpdating.value) {
+            return;
+        }
+
         filters.search = value;
         page.value = DEFAULT_PAGE;
 
@@ -113,6 +131,10 @@ export function useClients() {
     }
 
     function setCurrency(value) {
+        if (isUpdating.value) {
+            return;
+        }
+
         filters.currency = value;
         page.value = DEFAULT_PAGE;
 
@@ -120,6 +142,10 @@ export function useClients() {
     }
 
     function setSort(value) {
+        if (isUpdating.value) {
+            return;
+        }
+
         filters.sort = value;
         page.value = DEFAULT_PAGE;
 
@@ -132,6 +158,7 @@ export function useClients() {
 
         if (
             loading.value
+            || isUpdating.value
             || !Number.isInteger(value)
             || value < DEFAULT_PAGE
             || value > lastPage
@@ -146,6 +173,10 @@ export function useClients() {
     }
 
     function resetFilters() {
+        if (isUpdating.value) {
+            return;
+        }
+
         Object.assign(filters, DEFAULT_FILTERS);
 
         page.value = DEFAULT_PAGE;
@@ -155,6 +186,71 @@ export function useClients() {
 
     function retry() {
         return fetchImmediately();
+    }
+
+    function replaceClient(clientId, attributes) {
+        const index = clients.value.findIndex(
+            (client) => client.id === clientId,
+        );
+
+        if (index === -1) {
+            return;
+        }
+
+        clients.value[index] = {
+            ...clients.value[index],
+            ...attributes,
+        };
+    }
+
+    async function saveClientPhone(clientId, phone) {
+        if (isUpdating.value || loading.value) {
+            throw new Error(CLIENT_MESSAGES.PHONE_UPDATE_ERROR);
+        }
+
+        const client = clients.value.find(
+            (item) => item.id === clientId,
+        );
+
+        if (!client) {
+            throw new Error(CLIENT_MESSAGES.CLIENT_NOT_FOUND);
+        }
+
+        const previousPhone = client.phone;
+
+        searchDebounce.cancel();
+        cancelActiveRequest();
+
+        updatingClientId.value = clientId;
+
+        try {
+            // Optimistic update.
+            replaceClient(clientId, {
+                phone,
+            });
+
+            // Persist the change on the server.
+            const updatedClient = await updateClientPhone(
+                clientId,
+                phone,
+            );
+
+            // Reconcile with the server-confirmed resource.
+            replaceClient(clientId, updatedClient);
+
+            return updatedClient;
+
+        } catch (exception) {
+            // Roll back only the modified attribute.
+            replaceClient(clientId, {
+                phone: previousPhone,
+            });
+
+            throw exception;
+
+        } finally {
+            updatingClientId.value = null;
+        }
     }
 
     onScopeDispose(() => {
@@ -170,6 +266,8 @@ export function useClients() {
         loading,
         error,
         isEmpty,
+        isUpdating,
+        updatingClientId,
         fetchClients,
         setSearch,
         setCurrency,
@@ -177,5 +275,6 @@ export function useClients() {
         setPage,
         resetFilters,
         retry,
+        saveClientPhone,
     };
 }
