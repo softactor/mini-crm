@@ -56,3 +56,53 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+
+
+## Client Listing API — Design Decisions
+
+The client listing endpoint uses Laravel Form Requests,
+a dedicated query class, Eloquent aggregates, and API
+Resources to separate validation, database access,
+and response transformation.
+
+### Avoiding N+1 Queries
+
+Using with('accounts') would prevent N+1 queries but
+would also load complete account records into memory.
+
+Since the endpoint requires only account counts and
+total balances, withCount() and withSum() are used
+to calculate these values at the database level.
+
+Standard pagination is expected to execute two queries:
+one for the total client count and one for the page data
+with account aggregates.
+
+These aggregates may use correlated SQL subqueries.
+Application-level N+1 prevention does not automatically
+guarantee an optimal database execution plan.
+
+The separate SQL optimization exercise will compare
+execution plans and measured performance.
+
+### Filtering and Sorting
+
+- Pagination is fixed at 20 clients per page.
+- Search matches literal substrings in name and email.
+- Currency filtering selects clients with matching accounts.
+- Account summaries include all accounts of each client.
+- Sorting uses created_at and id for deterministic ordering.
+- Pagination links preserve active query parameters.
+
+### Financial Precision
+
+Account balances use DECIMAL(18,4).
+Aggregate balances are returned as strings to avoid
+unnecessary floating-point conversion.
+
+The requested total_balance is a raw numeric sum.
+When accounts contain different currencies, this value
+does not represent a converted monetary total.
+
+Exchange-rate conversion is outside the assignment scope.
